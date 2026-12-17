@@ -3,9 +3,15 @@ import 'package:tesoro_nft_app/models/treasures/treasure_get_model.dart';
 class GetAllTreasuresModel {
   List<TreasureGetModel>? allTreasuresData;
   Pagination? pagination;
-  GetAllTreasuresModel({this.allTreasuresData, this.pagination});
+
+  /// Only sent for scope "collected": accrued estimated value of every
+  /// collected treasure in the app.
+  num? totalValue;
+  GetAllTreasuresModel(
+      {this.allTreasuresData, this.pagination, this.totalValue});
   factory GetAllTreasuresModel.fromJson(Map<String, dynamic> jsondata) {
     return GetAllTreasuresModel(
+      totalValue: jsondata['totalValue'] as num?,
       allTreasuresData: (jsondata['treasures'] as List<dynamic>)
           .map((data) => TreasureGetModel.fromJson(data))
           .toList(),

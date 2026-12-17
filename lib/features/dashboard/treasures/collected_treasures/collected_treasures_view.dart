@@ -7,13 +7,10 @@ import 'package:tesoro_nft_app/consts/app_colors.dart';
 import 'package:tesoro_nft_app/consts/app_images.dart';
 import 'package:tesoro_nft_app/consts/app_text_styles.dart';
 import 'package:tesoro_nft_app/custom_widgets/custom_scaffold.dart';
-import 'package:tesoro_nft_app/custom_widgets/custom_snackbar.dart';
 import 'package:tesoro_nft_app/custom_widgets/shimmer_effect.dart';
 import 'package:tesoro_nft_app/custom_widgets/treasure_posted_card.dart';
 import 'package:tesoro_nft_app/custom_widgets/treasures/empty_view.dart';
-import 'package:tesoro_nft_app/enums/api_enums.dart';
-import 'package:tesoro_nft_app/enums/snack_bar_enums.dart';
-import 'package:tesoro_nft_app/models/treasures/get_posted_treasure_model.dart';
+import 'package:tesoro_nft_app/models/treasures/treasure_get_model.dart';
 import 'package:tesoro_nft_app/providers/api_provider.dart';
 import 'package:tesoro_nft_app/providers/preferences_provider.dart';
 import 'package:tesoro_nft_app/routes/routes.dart';
@@ -22,8 +19,9 @@ import 'package:tesoro_nft_app/routes/routes.dart';
 /// MAX_TREASURE_ESTIMATED_VALUE so the fallback total agrees with it.
 const num _maxEstimatedValue = 10000;
 
-/// Treasure chest (second dashboard tab): the items this user collected and
-/// the accrued estimated value of all of them.
+/// Treasure chest (second dashboard tab): every treasure collected through
+/// the app, by all users, with no location filter, and the accrued estimated
+/// value of all of them.
 class CollectedTreasuresView extends StatefulWidget {
   const CollectedTreasuresView({super.key});
 
@@ -36,7 +34,7 @@ class _CollectedTreasuresViewState extends State<CollectedTreasuresView> {
   static final NumberFormat _currency =
       NumberFormat.currency(locale: 'en_US', symbol: '\$', decimalDigits: 0);
 
-  final List<GetCollectedTreasureModel> _items = [];
+  final List<TreasureGetModel> _items = [];
   num? _totalValue;
   int _page = 1;
   int _totalPages = 1;
@@ -50,54 +48,44 @@ class _CollectedTreasuresViewState extends State<CollectedTreasuresView> {
 
   Future<void> _load({bool refresh = false}) async {
     final api = context.read<ApiProvider>();
-    final prefs = context.read<PreferencesProvider>();
     final nextPage = refresh ? 1 : _page + 1;
 
-    final result = await api.getTreasureCollectedByUser(
+    // App-wide collected list; the backend ignores location for this scope.
+    await api.getAllTreasuresData(
       nextPage,
-      prefs.accessToken ?? '',
-      prefs.userId ?? '',
-      limit: _pageSize,
-    );
-    if (!mounted) return;
-
-    final data = api.allCollectedTreasure;
-    setState(() {
-      _isFirstLoad = false;
-      if (result != ApiEnums.success || data == null) return;
-      if (refresh) _items.clear();
-      _items.addAll(data.listOfPostedTreasures ?? []);
-      _page = data.pagination?.page?.toInt() ?? nextPage;
-      _totalPages = data.pagination?.totalPages?.toInt() ?? 1;
-      _totalValue = data.totalValue;
-    });
-  }
-
-  /// Backend total when available; otherwise the loaded items, skipping 0,
-  /// negative and absurdly high estimates.
-  num get _accruedValue =>
-      _totalValue ??
-      _items.fold<num>(0, (sum, item) {
-        final price = item.price ?? 0;
-        return price > 0 && price <= _maxEstimatedValue ? sum + price : sum;
-      });
-
-  String? _priceText(num? price) =>
-      price == null || price <= 0 ? null : _currency.format(price);
-
-  Future<void> _openDetails(GetCollectedTreasureModel item) async {
-    final api = context.read<ApiProvider>();
-    final result = await api.getTreasureData(
-      item.treasureId ?? '',
+      _pageSize,
+      'collected',
       context.read<PreferencesProvider>().accessToken ?? '',
     );
     if (!mounted) return;
-    if (result == ApiEnums.success && api.treasureGetModel != null) {
-      context.push(Routes.treasureDetails, extra: api.treasureGetModel);
-    } else {
-      CustomSnackbar()
-          .showSnackbar(SnackBarEnums.failed, api.responseTxt, context);
-    }
+
+    final data = api.getAllTreasureModel;
+    setState(() {
+      _isFirstLoad = false;
+      if (data == null) return;
+      if (refresh) _items.clear();
+      _items.addAll(data.allTreasuresData ?? []);
+      _page = data.pagination?.page ?? nextPage;
+      _totalPages = data.pagination?.totalPages ?? 1;
+      _totalValue = data.totalValue ?? _totalValue;
+    });
+  }
+
+  /// Backend total for all collected items; until it arrives, the loaded
+  /// items, skipping 0, negative and absurdly high estimates.
+  num get _accruedValue =>
+      _totalValue ??
+      _items.fold<num>(0, (sum, item) {
+        final price = _asNum(item.price);
+        return price > 0 && price <= _maxEstimatedValue ? sum + price : sum;
+      });
+
+  static num _asNum(dynamic value) =>
+      value is num ? value : num.tryParse('${value ?? ''}') ?? 0;
+
+  String? _priceText(dynamic price) {
+    final value = _asNum(price);
+    return value <= 0 ? null : _currency.format(value);
   }
 
   @override
@@ -134,10 +122,13 @@ class _CollectedTreasuresViewState extends State<CollectedTreasuresView> {
                       final item = _items[index];
                       final photos = item.photos ?? const [];
                       return GestureDetector(
-                        onTap: () => _openDetails(item),
+                        onTap: () => context.push(
+                          Routes.treasureDetails,
+                          extra: item,
+                        ),
                         child: TreasurePostedCard(
                           isCollected: true,
-                          condition: item.conditionName ?? '-',
+                          condition: item.condition?.name ?? '-',
                           imagePath: photos.isNotEmpty ? '${photos.first}' : '',
                           itemName: item.title ?? '',
                           priceText: _priceText(item.price),

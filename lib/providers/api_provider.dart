@@ -736,8 +736,9 @@ class ApiProvider with ChangeNotifier {
         log(response.body);
         final fetchedModel = GetAllTreasuresModel.fromJson(json);
         // Feed / map lists only show live items. "mine" keeps collected ones
-        // so the posted-items screen can still show their Collected badge.
-        if (treasureScope != 'mine') {
+        // so the posted-items screen can still show their Collected badge,
+        // and "collected" is the app-wide list of collected items.
+        if (treasureScope != 'mine' && treasureScope != 'collected') {
           fetchedModel.allTreasuresData?.removeWhere((treasure) {
             final collectedAt = treasure.collectedAt?.trim() ?? '';
             final collectedById = treasure.collectedBy?.id?.trim() ?? '';
