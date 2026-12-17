@@ -152,7 +152,9 @@ class _HomeViewState extends State<HomeView> with WidgetsBindingObserver {
 
           final markerIdValue = markerData.id ?? '${latitude}_$longitude';
           return Marker(
-            icon: AssetMapBitmap(AppImages.mark, width: 30, height: 30),
+            // Red pin with a white X; the tip sits on the treasure's spot
+            // (the marker's default anchor is bottom-centre).
+            icon: AssetMapBitmap(AppImages.mapPin, width: 32, height: 42),
             markerId: MarkerId(markerIdValue),
             position: LatLng(latitude, longitude),
             onTap: () async {
