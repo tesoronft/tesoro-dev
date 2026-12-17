@@ -1,3 +1,5 @@
+import 'dart:developer';
+
 import 'package:tesoro_nft_app/models/treasures/treasure_get_model.dart';
 
 class GetAllTreasuresModel {
@@ -12,8 +14,18 @@ class GetAllTreasuresModel {
   factory GetAllTreasuresModel.fromJson(Map<String, dynamic> jsondata) {
     return GetAllTreasuresModel(
       totalValue: jsondata['totalValue'] as num?,
-      allTreasuresData: (jsondata['treasures'] as List<dynamic>)
-          .map((data) => TreasureGetModel.fromJson(data))
+      // One malformed item (e.g. legacy data) is skipped and logged instead
+      // of failing the whole page.
+      allTreasuresData: (jsondata['treasures'] as List<dynamic>? ?? [])
+          .map((data) {
+            try {
+              return TreasureGetModel.fromJson(data as Map<String, dynamic>);
+            } catch (e) {
+              log('Skipping treasure that failed to parse: $e | $data');
+              return null;
+            }
+          })
+          .whereType<TreasureGetModel>()
           .toList(),
       pagination: Pagination.fromJson(jsondata['pagination']),
     );

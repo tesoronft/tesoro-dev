@@ -39,6 +39,7 @@ class _CollectedTreasuresViewState extends State<CollectedTreasuresView> {
   int _page = 1;
   int _totalPages = 1;
   bool _isFirstLoad = true;
+  String? _error;
 
   @override
   void initState() {
@@ -60,9 +61,13 @@ class _CollectedTreasuresViewState extends State<CollectedTreasuresView> {
     if (!mounted) return;
 
     final data = api.getAllTreasureModel;
+    final error = api.treasuresListError;
     setState(() {
       _isFirstLoad = false;
-      if (data == null) return;
+      _error = error;
+      // On failure the provider still holds an older list (e.g. the feed),
+      // so never show it here.
+      if (error != null || data == null) return;
       if (refresh) _items.clear();
       _items.addAll(data.allTreasuresData ?? []);
       _page = data.pagination?.page ?? nextPage;
@@ -106,6 +111,26 @@ class _CollectedTreasuresViewState extends State<CollectedTreasuresView> {
                 onLoad: _page < _totalPages ? () => _load() : null,
                 childBuilder: (context, physics) {
                   if (_isFirstLoad) return const ShimmerEffect();
+                  if (_items.isEmpty && _error != null) {
+                    return ListView(
+                      physics: physics,
+                      children: [
+                        const SizedBox(height: 60),
+                        Text(
+                          _error!,
+                          textAlign: TextAlign.center,
+                          style: AppTextStyles.bodyMedium
+                              .copyWith(color: AppColors.error),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Pull down to try again.',
+                          textAlign: TextAlign.center,
+                          style: AppTextStyles.bodySmall,
+                        ),
+                      ],
+                    );
+                  }
                   if (_items.isEmpty) return const EmptyView();
 
                   return GridView.builder(

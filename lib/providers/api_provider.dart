@@ -694,6 +694,24 @@ class ApiProvider with ChangeNotifier {
     }
   }
 
+  /// Error from the last getAllTreasuresData call, or null if it succeeded.
+  String? _treasuresListError;
+  String? get treasuresListError => _treasuresListError;
+
+  /// Server message from an error response, with the status code.
+  String _errorMessage(https.Response response) {
+    try {
+      final body = jsonDecode(response.body);
+      final message =
+          body is Map ? (body['message'] ?? body['details']?['message']) : null;
+      final text = message is List ? message.join(', ') : message?.toString();
+      if (text != null && text.isNotEmpty) {
+        return '$text (${response.statusCode})';
+      }
+    } catch (_) {}
+    return 'Could not load treasures (${response.statusCode}).';
+  }
+
   Future<String> getAllTreasuresData(
     int page,
     int limit,
@@ -749,17 +767,21 @@ class ApiProvider with ChangeNotifier {
           });
         }
         _getAllTreasuresModel = fetchedModel;
+        _treasuresListError = null;
         _isLoading = false;
         notifyListeners();
         return response.reasonPhrase ?? response.statusCode.toString();
       } else {
-        log(response.body);
+        log('getAllTreasuresData($treasureScope) failed: '
+            '${response.statusCode} ${response.body}');
+        _treasuresListError = _errorMessage(response);
         _isLoading = false;
         notifyListeners();
         return response.reasonPhrase ?? response.statusCode.toString();
       }
     } catch (e) {
-      log(e.toString());
+      log('getAllTreasuresData($treasureScope) error: $e');
+      _treasuresListError = 'Could not load treasures. Check your connection.';
       _isLoading = false;
       notifyListeners();
       return e.toString();
