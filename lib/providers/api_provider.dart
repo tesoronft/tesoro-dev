@@ -698,16 +698,28 @@ class ApiProvider with ChangeNotifier {
     int page,
     int limit,
     String treasureScope,
-    String token,
-  ) async {
+    String token, {
+    double? longitude,
+    double? latitude,
+    int? distanceMiles,
+  }) async {
     _isLoading = true;
     notifyListeners();
     try {
+      // Radius search only when all three are known; the backend treats
+      // distance as miles.
+      final useRadius =
+          longitude != null && latitude != null && distanceMiles != null;
       final uri = Uri.parse('$baseUrl/treasures/all').replace(
         queryParameters: {
           'page': '$page',
           'limit': '$limit',
           'scope': treasureScope,
+          if (useRadius) ...{
+            'longitude': '$longitude',
+            'latitude': '$latitude',
+            'distance': '$distanceMiles',
+          },
         },
       );
 
@@ -889,15 +901,16 @@ class ApiProvider with ChangeNotifier {
   Future<ApiEnums> getTreasureCollectedByUser(
     int page,
     String token,
-    String uid,
-  ) async {
+    String uid, {
+    int limit = 5,
+  }) async {
     _isLoading = true;
     notifyListeners();
     try {
       final uri = Uri.parse('$baseUrl/treasures/collected/user').replace(
         queryParameters: {
           'page': '$page',
-          'limit': '5',
+          'limit': '$limit',
         },
       );
 
