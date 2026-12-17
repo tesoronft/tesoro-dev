@@ -14,13 +14,11 @@ import '../../../../consts/app_colors.dart';
 import '../../../../consts/app_strings.dart';
 import '../../../../consts/app_text_styles.dart';
 import '../../../../custom_widgets/custom_scaffold.dart';
-import '../../../../custom_widgets/permission_enable_component.dart';
 import '../../../../custom_widgets/treasure_posted_card.dart';
 
 import '../../../../models/treasures/get_all_treasures_model.dart';
 import '../../../../providers/api_provider.dart';
 import '../../../../providers/preferences_provider.dart';
-import '../../../../utils/app_permissions.dart';
 
 class AllTreasuresView extends StatefulWidget {
   const AllTreasuresView({super.key, required this.isFromHome});
@@ -34,26 +32,20 @@ class _AllTreasuresViewState extends State<AllTreasuresView> {
   void initState() {
     super.initState();
 
-    // ✅ FIX: Defer location request to avoid blocking UI on app start
+    // ✅ Load available treasures and account totals without any radius filter.
     Future.microtask(() async {
       if (!mounted) return;
 
-      final permissions = context.read<AppPermissions>();
       final api = context.read<ApiProvider>();
+      final token = context.read<PreferencesProvider>().accessToken ?? '';
 
       try {
-        final position = await permissions.getCurrentPosition();
-
-        if (!mounted) return;
-
+        await api.getUserData(token);
         await api.getAllTreasuresData(
           1,
           6,
-          'all',
-          position?.longitude.toString() ?? '0.0',
-          position?.latitude.toString() ?? '0.0',
-          '10',
-          context.read<PreferencesProvider>().accessToken ?? '',
+          'available',
+          token,
         );
         getAllTreasureModel = api.getAllTreasureModel;
       } catch (e) {
@@ -63,18 +55,11 @@ class _AllTreasuresViewState extends State<AllTreasuresView> {
   }
 
   GetAllTreasuresModel? getAllTreasureModel;
-  ValueNotifier<int> rangeNotifier = ValueNotifier<int>(10);
-
-  @override
-  void dispose() {
-    rangeNotifier.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
-    return Consumer2<ApiProvider, AppPermissions>(
-      builder: (context, api, permissions, child) => CustomScaffold(
+    return Consumer<ApiProvider>(
+      builder: (context, api, child) => CustomScaffold(
           backgroundColor: AppColors.light,
           isAppbarRequired: true,
           appBarTitle: AppStrings.allTreasures,
@@ -85,13 +70,11 @@ class _AllTreasuresViewState extends State<AllTreasuresView> {
                 minimum: EdgeInsets.symmetric(horizontal: 12, vertical: 20),
                 child: EasyRefresh.builder(onRefresh: () async {
                   await api.getAllTreasuresData(
-                      1,
-                      6,
-                      'all',
-                      permissions.position?.longitude.toString() ?? '0.0',
-                      permissions.position?.latitude.toString() ?? '0.0',
-                      '10',
-                      context.read<PreferencesProvider>().accessToken ?? '');
+                    1,
+                    6,
+                    'available',
+                    context.read<PreferencesProvider>().accessToken ?? '',
+                  );
                   getAllTreasureModel = api.getAllTreasureModel;
                 }, onLoad: () async {
                   final currentPage =
@@ -102,15 +85,16 @@ class _AllTreasuresViewState extends State<AllTreasuresView> {
                       1;
                   if (currentPage < totalPages) {
                     await api.getAllTreasuresData(
-                        currentPage + 1,
-                        4,
-                        'all',
-                        permissions.position?.longitude.toString() ?? '0.0',
-                        permissions.position?.latitude.toString() ?? '0.0',
-                        '10',
-                        context.read<PreferencesProvider>().accessToken ?? '');
+                      currentPage + 1,
+                      6,
+                      'available',
+                      context.read<PreferencesProvider>().accessToken ?? '',
+                    );
                     getAllTreasureModel?.allTreasuresData?.addAll(
-                        api.getAllTreasureModel?.allTreasuresData ?? []);
+                      api.getAllTreasureModel?.allTreasuresData ?? [],
+                    );
+                    getAllTreasureModel?.pagination =
+                        api.getAllTreasureModel?.pagination;
                   }
                 }, childBuilder: (context, physics) {
                   if (api.isLoading) {
@@ -127,111 +111,156 @@ class _AllTreasuresViewState extends State<AllTreasuresView> {
                   // if (internet.isConnected == false) {
                   //   return OfflineView();
                   // }
-                  return ValueListenableBuilder(
-                      valueListenable: rangeNotifier,
-                      builder: (context, range, child) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${AppStrings.distance}: $range Miles',
-                              style: AppTextStyles.bodySmall
-                                  .copyWith(fontWeight: FontWeight.bold),
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: 14),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.light,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: AppColors.primary.withAlpha(35),
+                          ),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x14000000),
+                              blurRadius: 8,
+                              offset: Offset(0, 3),
                             ),
-                            Slider(
-                              padding: EdgeInsets.symmetric(vertical: 10),
-                              min: 0,
-                              max: 100,
-                              divisions: 100,
-                              value: rangeNotifier.value.toDouble(),
-                              thumbColor: AppColors.primary,
-                              activeColor: AppColors.primary,
-                              onChanged: (value) async {
-                                rangeNotifier.value = value.toInt();
-                              },
-                              onChangeEnd: (value) async {
-                                await api.getAllTreasuresData(
-                                  1,
-                                  5,
-                                  'all',
-                                  permissions.position?.longitude.toString() ??
-                                      '0.0',
-                                  permissions.position?.latitude.toString() ??
-                                      '0.0',
-                                  value.toInt().toString(),
-                                  context
-                                          .read<PreferencesProvider>()
-                                          .accessToken ??
-                                      '',
-                                );
-                                getAllTreasureModel = api.getAllTreasureModel;
-                              },
+                          ],
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _CollectionStat(
+                                icon: Icons.shopping_bag_outlined,
+                                label: 'Items Collected',
+                                value:
+                                    '${api.userProfile?.treasureCollected ?? 0}',
+                              ),
+                            ),
+                            Container(
+                              width: 1,
+                              height: 46,
+                              margin:
+                                  const EdgeInsets.symmetric(horizontal: 12),
+                              color: AppColors.primary.withAlpha(35),
                             ),
                             Expanded(
-                              child: GridView.builder(
-                                  physics: physics,
-                                  gridDelegate:
-                                      SliverGridDelegateWithFixedCrossAxisCount(
-                                          crossAxisCount: 2,
-                                          crossAxisSpacing: 10,
-                                          childAspectRatio: 0.9,
-                                          mainAxisSpacing: 10),
-                                  itemCount: getAllTreasureModel
-                                      ?.allTreasuresData?.length,
-                                  itemBuilder: (context, index) {
-                                    final thisTreasure = getAllTreasureModel
-                                        ?.allTreasuresData?[index];
-                                    return GestureDetector(
-                                      onTap: () {
-                                        log('Navigating to details of treasure id: ${thisTreasure?.postedBy?.rating}');
-                                        log('Navigating to details of treasure id: ${thisTreasure?.collectedBy?.name}');
-                                        log('Navigating to details of treasure id: ${thisTreasure?.collectedAt}');
-                                        log('Navigating to details of treasure id: ${thisTreasure?.collectedBy?.rating}');
-                                        context.push(Routes.treasureDetails,
-                                            extra: thisTreasure);
-                                      },
-                                      child: TreasurePostedCard(
-                                          isCollected: (thisTreasure
-                                                      ?.collectedAt
-                                                      ?.isNotEmpty ??
-                                                  false) ||
-                                              ((thisTreasure?.collectedBy?.id
-                                                          ?.isNotEmpty ??
-                                                      false) ||
-                                                  (thisTreasure?.collectedBy
-                                                          ?.name?.isNotEmpty ??
-                                                      false)),
-                                          condition:
-                                              thisTreasure?.condition?.name ??
-                                                  '',
-                                          imagePath:
-                                              thisTreasure?.photos?.first,
-                                          itemName: thisTreasure?.title ?? ''),
-                                    );
-                                  }),
+                              child: _CollectionStat(
+                                icon: Icons.volunteer_activism_outlined,
+                                label: 'Tips Collected',
+                                value: '\$${api.userProfile?.tipReceived ?? 0}',
+                              ),
                             ),
-                            SizedBox(
-                              height: 10,
-                            )
                           ],
-                        );
-                      });
+                        ),
+                      ),
+                      Expanded(
+                        child: GridView.builder(
+                            physics: physics,
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: 2,
+                                    crossAxisSpacing: 10,
+                                    childAspectRatio: 0.9,
+                                    mainAxisSpacing: 10),
+                            itemCount:
+                                getAllTreasureModel?.allTreasuresData?.length,
+                            itemBuilder: (context, index) {
+                              final thisTreasure =
+                                  getAllTreasureModel?.allTreasuresData?[index];
+                              return GestureDetector(
+                                onTap: () {
+                                  log('Navigating to details of treasure id: ${thisTreasure?.postedBy?.rating}');
+                                  log('Navigating to details of treasure id: ${thisTreasure?.collectedBy?.name}');
+                                  log('Navigating to details of treasure id: ${thisTreasure?.collectedAt}');
+                                  log('Navigating to details of treasure id: ${thisTreasure?.collectedBy?.rating}');
+                                  context.push(Routes.treasureDetails,
+                                      extra: thisTreasure);
+                                },
+                                child: TreasurePostedCard(
+                                    isCollected: (thisTreasure
+                                                ?.collectedAt?.isNotEmpty ??
+                                            false) ||
+                                        ((thisTreasure?.collectedBy?.id
+                                                    ?.isNotEmpty ??
+                                                false) ||
+                                            (thisTreasure?.collectedBy?.name
+                                                    ?.isNotEmpty ??
+                                                false)),
+                                    condition:
+                                        thisTreasure?.condition?.name ?? '',
+                                    imagePath: thisTreasure?.photos?.first,
+                                    itemName: thisTreasure?.title ?? ''),
+                              );
+                            }),
+                      ),
+                      SizedBox(
+                        height: 10,
+                      )
+                    ],
+                  );
                 }),
               ),
               if (widget.isFromHome)
                 Align(
                     alignment: Alignment.centerLeft,
                     child: HomeCenterArrow(isForHome: false)),
-              !permissions.isLocationAllowed
-                  ? Align(
-                      alignment: Alignment.bottomCenter,
-                      child: PermissionEnableComponent(
-                        txt:
-                            'For accurate data, we require location permission',
-                      ))
-                  : SizedBox.shrink()
             ],
           )),
+    );
+  }
+}
+
+class _CollectionStat extends StatelessWidget {
+  const _CollectionStat({
+    Key? key,
+    required this.icon,
+    required this.label,
+    required this.value,
+  }) : super(key: key);
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(
+          icon,
+          size: 28,
+          color: AppColors.primary,
+        ),
+        SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: AppTextStyles.bodySmall
+                    .copyWith(fontWeight: FontWeight.bold),
+              ),
+              Text(
+                value,
+                style: AppTextStyles.bodyMedium.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.dark,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

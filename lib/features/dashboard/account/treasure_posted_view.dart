@@ -6,14 +6,10 @@ import 'package:tesoro_nft_app/consts/app_colors.dart';
 import 'package:tesoro_nft_app/consts/app_strings.dart';
 import 'package:tesoro_nft_app/custom_widgets/custom_scaffold.dart';
 import 'package:tesoro_nft_app/custom_widgets/treasure_posted_card.dart';
-import 'package:tesoro_nft_app/features/others/offline_view.dart';
 import 'package:tesoro_nft_app/providers/api_provider.dart';
 import 'package:tesoro_nft_app/providers/preferences_provider.dart';
 import 'package:tesoro_nft_app/routes/routes.dart';
-import 'package:tesoro_nft_app/utils/app_permissions.dart';
-import 'package:tesoro_nft_app/utils/internet_checker.dart';
 
-import '../../../custom_widgets/permission_enable_component.dart';
 import '../../../custom_widgets/shimmer_effect.dart';
 import '../../../custom_widgets/treasures/empty_view.dart';
 import '../../../models/treasures/get_all_treasures_model.dart';
@@ -30,10 +26,6 @@ class _TreasurePostedViewState extends State<TreasurePostedView> {
   void initState() {
     super.initState();
     Future.microtask(() async {
-      final positions =
-          await Provider.of<AppPermissions>(context, listen: false)
-              .getCurrentPosition();
-
       final apis = Provider.of<ApiProvider>(context, listen: false);
       if (apis.categoryModelList?.categoryModel?.isEmpty ?? true) {
         await apis.getCategories(
@@ -42,13 +34,7 @@ class _TreasurePostedViewState extends State<TreasurePostedView> {
             context.read<PreferencesProvider>().accessToken ?? '');
       }
       await apis.getAllTreasuresData(
-          1,
-          10,
-          'mine',
-          positions != null ? positions.longitude.toString() : '0.0',
-          positions != null ? positions.latitude.toString() : '0.0',
-          '10',
-          context.read<PreferencesProvider>().accessToken ?? '');
+          1, 10, 'mine', context.read<PreferencesProvider>().accessToken ?? '');
       getAllTreasureModel = apis.getAllTreasureModel;
     });
   }
@@ -64,8 +50,8 @@ class _TreasurePostedViewState extends State<TreasurePostedView> {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer2<ApiProvider, AppPermissions>(
-      builder: (context, api, permissions, child) => CustomScaffold(
+    return Consumer<ApiProvider>(
+      builder: (context, api, child) => CustomScaffold(
           isAppbarRequired: true,
           appBarTitle: AppStrings.myTreasures,
           backgroundColor: AppColors.light,
@@ -74,13 +60,11 @@ class _TreasurePostedViewState extends State<TreasurePostedView> {
               child: EasyRefresh.builder(
                 onRefresh: () async {
                   await api.getAllTreasuresData(
-                      1,
-                      5,
-                      'mine',
-                      permissions.position?.longitude.toString() ?? '0.0',
-                      permissions.position?.latitude.toString() ?? '0.0',
-                      '10',
-                      context.read<PreferencesProvider>().accessToken ?? '');
+                    1,
+                    10,
+                    'mine',
+                    context.read<PreferencesProvider>().accessToken ?? '',
+                  );
                   getAllTreasureModel = api.getAllTreasureModel;
                 },
                 onLoad: () async {
@@ -92,15 +76,16 @@ class _TreasurePostedViewState extends State<TreasurePostedView> {
                       1;
                   if (currentPage < totalPages) {
                     await api.getAllTreasuresData(
-                        currentPage + 1,
-                        4,
-                        'mine',
-                        permissions.position?.longitude.toString() ?? '0.0',
-                        permissions.position?.latitude.toString() ?? '0.0',
-                        '10',
-                        context.read<PreferencesProvider>().accessToken ?? '');
+                      currentPage + 1,
+                      10,
+                      'mine',
+                      context.read<PreferencesProvider>().accessToken ?? '',
+                    );
                     getAllTreasureModel?.allTreasuresData?.addAll(
-                        api.getAllTreasureModel?.allTreasuresData ?? []);
+                      api.getAllTreasureModel?.allTreasuresData ?? [],
+                    );
+                    getAllTreasureModel?.pagination =
+                        api.getAllTreasureModel?.pagination;
                   }
                 },
                 childBuilder: (context, physics) {
@@ -118,9 +103,6 @@ class _TreasurePostedViewState extends State<TreasurePostedView> {
                   // if (internet.isConnected == false) {
                   //   return OfflineView();
                   // }
-                  if (!permissions.isLocationAllowed) {
-                    return PermissionEnableComponent();
-                  }
                   return Column(
                     children: [
                       Expanded(

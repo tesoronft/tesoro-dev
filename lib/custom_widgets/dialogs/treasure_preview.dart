@@ -135,6 +135,9 @@ class TreasurePreview extends StatelessWidget {
                                         apiProvider.responseTxt,
                                         context);
                                   } else {
+                                    // Clear the marker without a refresh (item 3).
+                                    apiProvider.removeTreasureLocally(
+                                        treasure.productId ?? '');
                                     CustomSnackbar().showSnackbar(
                                         SnackBarEnums.success,
                                         apiProvider.responseTxt,

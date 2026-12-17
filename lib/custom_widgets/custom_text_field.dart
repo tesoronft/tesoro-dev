@@ -13,25 +13,28 @@ class CustomTextField extends StatefulWidget {
       required this.editingController,
       this.helperTxt,
       this.validation,
-      this.prefixIcon});
+      this.prefixIcon,
+      this.enabled = true});
   final String hintText;
   final bool isPassword;
-  bool isVissible = false;
   final String? helperTxt;
   final TextInputType keyboardType;
   final TextEditingController editingController;
-  Color? fillColors;
-  int? maxLength;
-  String? validation;
+  final Color? fillColors;
+  final int? maxLength;
+  final String? validation;
   final IconData? prefixIcon;
+  final bool enabled;
   @override
   State<CustomTextField> createState() => _CustomTextFieldState();
 }
 
 class _CustomTextFieldState extends State<CustomTextField> {
+  bool isVissible = false;
   @override
   Widget build(BuildContext context) {
     return TextFormField(
+      enabled: widget.enabled,
       controller: widget.editingController,
       maxLines: widget.maxLength ?? 1,
       validator: (value) {
@@ -45,7 +48,7 @@ class _CustomTextFieldState extends State<CustomTextField> {
       cursorColor: AppColors.primary,
       textAlign: TextAlign.start,
       smartDashesType: SmartDashesType.disabled,
-      obscureText: widget.isPassword ? !widget.isVissible : widget.isVissible,
+      obscureText: widget.isPassword ? !isVissible : isVissible,
       keyboardType: widget.keyboardType,
       decoration: InputDecoration(
         fillColor: widget.fillColors ?? AppColors.light,
@@ -73,10 +76,10 @@ class _CustomTextFieldState extends State<CustomTextField> {
         suffixIcon: widget.isPassword
             ? IconButton(
                 onPressed: () => setState(() {
-                      widget.isVissible = !widget.isVissible;
+                      isVissible = !isVissible;
                     }),
                 icon: Icon(
-                  widget.isVissible ? Icons.visibility : Icons.visibility_off,
+                  isVissible ? Icons.visibility : Icons.visibility_off,
                   color: AppColors.primary,
                 ))
             : SizedBox.shrink(),

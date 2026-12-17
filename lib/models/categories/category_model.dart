@@ -5,11 +5,15 @@ class CategoryModelList {
   Pagination? pagination;
   CategoryModelList({this.categoryModel, this.pagination});
   factory CategoryModelList.fromJson(Map<String, dynamic> jsonData) {
+    final dynamic categories =
+        jsonData['categories'] ?? jsonData['data'] ?? jsonData['items'] ?? [];
     return CategoryModelList(
-        categoryModel: (jsonData['categories'] as List<dynamic>)
+        categoryModel: (categories is List<dynamic> ? categories : <dynamic>[])
             .map((category) => CategoryModel.fromJson(category))
             .toList(),
-        pagination: Pagination.fromJson(jsonData['pagination']));
+        pagination: jsonData['pagination'] is Map<String, dynamic>
+            ? Pagination.fromJson(jsonData['pagination'])
+            : null);
   }
 }
 
@@ -18,11 +22,18 @@ class ConditionsModelList {
   Pagination? pagination;
   ConditionsModelList({this.categoryModel, this.pagination});
   factory ConditionsModelList.fromJson(Map<String, dynamic> jsonData) {
+    final dynamic conditions = jsonData['conditionss'] ??
+        jsonData['conditions'] ??
+        jsonData['data'] ??
+        jsonData['items'] ??
+        [];
     return ConditionsModelList(
-        categoryModel: (jsonData['conditionss'] as List<dynamic>)
+        categoryModel: (conditions is List<dynamic> ? conditions : <dynamic>[])
             .map((category) => CategoryModel.fromJson(category))
             .toList(),
-        pagination: Pagination.fromJson(jsonData['pagination']));
+        pagination: jsonData['pagination'] is Map<String, dynamic>
+            ? Pagination.fromJson(jsonData['pagination'])
+            : null);
   }
 }
 

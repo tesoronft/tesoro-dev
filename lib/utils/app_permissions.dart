@@ -17,6 +17,14 @@ class AppPermissions with ChangeNotifier {
   bool isInitialized = false;
   bool _isLocationAllowed = false;
   bool get isLocationAllowed => _isLocationAllowed;
+  Position? _photoCapturePosition;
+  Position? get photoCapturePosition => _photoCapturePosition;
+  Placemark? _photoCapturePlacemark;
+  Placemark? get photoCapturePlacemark => _photoCapturePlacemark;
+  bool _isPhotoLocationLoading = false;
+  bool get isPhotoLocationLoading => _isPhotoLocationLoading;
+  String? _photoLocationError;
+  String? get photoLocationError => _photoLocationError;
 
   AppPermissions() {
     log('🟣 [PERMS] AppPermissions constructor called');
@@ -27,6 +35,9 @@ class AppPermissions with ChangeNotifier {
     log('🟣 [PERMS] AppPermissions dispose() called');
     _placemark = null;
     _position = null;
+    _photoCapturePosition = null;
+    _photoCapturePlacemark = null;
+
     super.dispose();
   }
 
@@ -197,5 +208,122 @@ class AppPermissions with ChangeNotifier {
       notifyListeners();
       return true;
     }
+  }
+
+  Future<Position?> capturePhotoLocation() async {
+    _isPhotoLocationLoading = true;
+    _photoLocationError = null;
+    _photoCapturePosition = null;
+    _photoCapturePlacemark = null;
+    notifyListeners();
+
+    try {
+      LocationPermission permission = await Geolocator.checkPermission();
+
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+
+      if (permission == LocationPermission.denied) {
+        _isLocationAllowed = false;
+        _photoLocationError =
+            'Location permission was not granted. Enter the location manually.';
+        return null;
+      }
+
+      if (permission == LocationPermission.deniedForever) {
+        _isLocationAllowed = false;
+        _photoLocationError =
+            'Location is blocked. Enable it in Settings or enter the location manually.';
+        return null;
+      }
+
+      _isLocationAllowed = true;
+      _photoCapturePosition = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+      );
+
+      final placeMarks = await placemarkFromCoordinates(
+        _photoCapturePosition!.latitude,
+        _photoCapturePosition!.longitude,
+      );
+      if (placeMarks.isNotEmpty) {
+        _photoCapturePlacemark = placeMarks.first;
+      } else {
+        _photoLocationError =
+            'Unable to resolve an address. Enter the location manually.';
+      }
+
+      return _photoCapturePosition;
+    } catch (e) {
+      log('🟣 [PERMS] capturePhotoLocation() ERROR: $e');
+      _photoLocationError =
+          'Unable to fetch the location. Enter it manually to continue.';
+      return null;
+    } finally {
+      _isPhotoLocationLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> setManualPhotoLocation(String address) async {
+    try {
+      final locations = await locationFromAddress(address);
+      if (locations.isEmpty) return false;
+
+      _photoCapturePosition = Position(
+        latitude: locations.first.latitude,
+        longitude: locations.first.longitude,
+        timestamp: DateTime.now(),
+        accuracy: 0,
+        altitude: 0,
+        altitudeAccuracy: 0,
+        heading: 0,
+        headingAccuracy: 0,
+        speed: 0,
+        speedAccuracy: 0,
+      );
+      _photoLocationError = null;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _photoLocationError =
+          'Unable to find that address. Check the location and try again.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  void clearPhotoCaptureLocation() {
+    _photoCapturePosition = null;
+    _photoCapturePlacemark = null;
+    _isPhotoLocationLoading = false;
+    _photoLocationError = null;
+    notifyListeners();
+  }
+
+  Future<PermissionState> requestAlwaysLocationPermission() async {
+    if (await Permission.locationAlways.isDenied) {
+      final status = await Permission.locationAlways.request();
+      if (status.isGranted) {
+        _isLocationAllowed = true;
+        permissionState = PermissionState.granted;
+        notifyListeners();
+        return PermissionState.granted;
+      }
+      permissionState = PermissionState.denied;
+      _isLocationAllowed = false;
+      notifyListeners();
+      return PermissionState.denied;
+    }
+
+    if (await Permission.locationAlways.isGranted) {
+      _isLocationAllowed = true;
+      permissionState = PermissionState.granted;
+      notifyListeners();
+      return PermissionState.granted;
+    }
+
+    return PermissionState.denied;
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:tesoro_nft_app/consts/app_colors.dart';
 import 'package:tesoro_nft_app/consts/app_text_styles.dart';
 import 'package:tesoro_nft_app/custom_widgets/custom_btn.dart';
@@ -18,7 +19,9 @@ class MessageDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     return AlertDialog(
       backgroundColor: AppColors.light,
-      icon: Image.asset(imageUrl),
+      icon: imageUrl.contains('.json')
+          ? SvgPicture.asset(imageUrl)
+          : Image.asset(imageUrl),
       title: Text(
         title,
         textAlign: TextAlign.center,

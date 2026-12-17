@@ -15,8 +15,10 @@ import 'package:tesoro_nft_app/enums/api_enums.dart';
 import 'package:tesoro_nft_app/enums/snack_bar_enums.dart';
 import 'package:tesoro_nft_app/models/treasures/treasure_post_model.dart';
 import 'package:tesoro_nft_app/providers/api_provider.dart';
+import 'package:tesoro_nft_app/providers/camera_provider.dart';
 import 'package:tesoro_nft_app/providers/preferences_provider.dart';
 import 'package:tesoro_nft_app/routes/routes.dart';
+import 'package:tesoro_nft_app/utils/app_permissions.dart';
 import 'package:tesoro_nft_app/utils/set_image.dart';
 
 import '../../../../services/analytics_service.dart';
@@ -167,10 +169,16 @@ class ConfirmDetailsView extends StatelessWidget {
                                   color: AppColors.light,
                                 ),
                                 onBtnTap: () async {
+                                  final camera =
+                                      buildContext.read<CameraProvider>();
+                                  final permissions =
+                                      buildContext.read<AppPermissions>();
                                   final result = await apis.createTreasure(
                                       treasurePostModel,
                                       prefs.accessToken ?? '');
                                   if (result == ApiEnums.success) {
+                                    camera.clearImages();
+                                    permissions.clearPhotoCaptureLocation();
                                     await apis
                                         .getUserData(prefs.accessToken ?? '');
                                     await AnalyticsService.logEvent(
@@ -184,7 +192,8 @@ class ConfirmDetailsView extends StatelessWidget {
                                             context.go(Routes.dashboard);
                                           },
                                           btnTxt: 'Back to Home',
-                                          imageUrl: AppImages.achievment,
+                                          imageUrl:
+                                              'assets/lottie/dollar_chest.jsona',
                                           subtitle: AppStrings
                                               .yourListingItemIsVissible,
                                           title: AppStrings
