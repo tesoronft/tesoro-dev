@@ -192,8 +192,7 @@ class ConfirmDetailsView extends StatelessWidget {
                                             context.go(Routes.dashboard);
                                           },
                                           btnTxt: 'Back to Home',
-                                          imageUrl:
-                                              'assets/lottie/dollar_chest.jsona',
+                                          imageUrl: AppImages.dollarchest,
                                           subtitle: AppStrings
                                               .yourListingItemIsVissible,
                                           title: AppStrings
