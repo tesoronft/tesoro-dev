@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -11,7 +13,9 @@ import 'package:tesoro_nft_app/custom_widgets/loader_widget.dart';
 import 'package:tesoro_nft_app/custom_widgets/permission_enable_component.dart';
 import 'package:tesoro_nft_app/models/treasures/treasure_get_model.dart';
 import 'package:tesoro_nft_app/providers/preferences_provider.dart';
+import 'package:tesoro_nft_app/services/local_notification_service.dart';
 import 'package:tesoro_nft_app/utils/app_permissions.dart';
+import 'package:tesoro_nft_app/utils/external_map_navigation.dart';
 
 class TreasureNavigation extends StatefulWidget {
   const TreasureNavigation({
@@ -53,7 +57,10 @@ class _TreasureNavigationState extends State<TreasureNavigation>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _controller.onLifecycleChanged(state);
+    _controller.onLifecycleChanged(
+      state,
+      context.read<AppPermissions>(),
+    );
   }
 
   Future<void> _showArrivalDialogs() async {
@@ -74,6 +81,37 @@ class _TreasureNavigationState extends State<TreasureNavigation>
   Future<bool> _onWillPop() async {
     await _controller.stopNavigationSession(clearMapState: false);
     return true;
+  }
+
+  Future<void> _openExternalMap(ExternalMapProvider provider) async {
+    final coordinates = widget.treasureGetModel.location?.coordinates;
+    if (coordinates == null || coordinates.length < 2) return;
+
+    final permissions = context.read<AppPermissions>();
+    final messenger = ScaffoldMessenger.of(context);
+
+    // Needed for the "You have arrived" alert while the maps app is in front.
+    await LocalNotificationService.requestPermission();
+
+    // iOS: ask to upgrade to "Always" so arrival is still detected if iOS
+    // suspends the app. Android keeps tracking through the foreground-service
+    // notification, so "while in use" is enough there.
+    if (Platform.isIOS) {
+      await permissions.requestAlwaysLocationPermission();
+    }
+
+    await _controller.startNavigation(external: true);
+
+    final opened = await ExternalMapNavigation.openDirections(
+      provider: provider,
+      latitude: (coordinates[1] as num).toDouble(),
+      longitude: (coordinates[0] as num).toDouble(),
+    );
+    if (!opened && mounted) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not open the maps app.')),
+      );
+    }
   }
 
   @override
@@ -303,13 +341,16 @@ class _TreasureNavigationState extends State<TreasureNavigation>
                                     ),
                                   ],
                                 ),
-                                if (controller.isReadyToStart &&
-                                    !controller.isNavigationStarted) ...[
+                                if (controller.canOpenExternalMaps) ...[
                                   const SizedBox(height: 12),
                                   SizedBox(
                                     width: double.infinity,
                                     child: ElevatedButton(
-                                      onPressed: controller.startNavigation,
+                                      onPressed: () => _openExternalMap(
+                                        Platform.isIOS
+                                            ? ExternalMapProvider.apple
+                                            : ExternalMapProvider.google,
+                                      ),
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor: AppColors.dialogBtn,
                                         padding: const EdgeInsets.symmetric(
@@ -318,11 +359,36 @@ class _TreasureNavigationState extends State<TreasureNavigation>
                                         shape: const StadiumBorder(),
                                       ),
                                       child: Text(
-                                        'Start',
+                                        Platform.isIOS
+                                            ? 'Open Apple Maps'
+                                            : 'Open Google Maps',
                                         style: AppTextStyles.bodyLarge.copyWith(
                                           fontWeight: FontWeight.w700,
                                         ),
                                       ),
+                                    ),
+                                  ),
+                                  // Apple Maps only exists on iOS.
+                                  if (Platform.isIOS) ...[
+                                    const SizedBox(height: 8),
+                                    SizedBox(
+                                      width: double.infinity,
+                                      child: OutlinedButton(
+                                        onPressed: () => _openExternalMap(
+                                          ExternalMapProvider.google,
+                                        ),
+                                        child: const Text('Open Google Maps'),
+                                      ),
+                                    ),
+                                  ],
+                                  const SizedBox(height: 8),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: OutlinedButton(
+                                      onPressed: () => _openExternalMap(
+                                        ExternalMapProvider.waze,
+                                      ),
+                                      child: const Text('Open Waze'),
                                     ),
                                   ),
                                 ],

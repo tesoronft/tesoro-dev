@@ -11,6 +11,7 @@ import 'package:tesoro_nft_app/custom_widgets/custom_scaffold.dart';
 import 'package:tesoro_nft_app/custom_widgets/custom_text_field.dart';
 import 'package:tesoro_nft_app/models/treasures/treasure_post_model.dart';
 import 'package:tesoro_nft_app/providers/api_provider.dart';
+import 'package:tesoro_nft_app/providers/preferences_provider.dart';
 import 'package:tesoro_nft_app/routes/routes.dart';
 import 'package:tesoro_nft_app/services/analytics_service.dart';
 
@@ -30,6 +31,17 @@ class _ItemDetailsViewState extends State<ItemDetailsView> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await AnalyticsService.logEvent('item_details_view');
+      if (!mounted) return;
+
+      final api = context.read<ApiProvider>();
+      final token = context.read<PreferencesProvider>().accessToken ?? '';
+
+      if (api.categoryModelList?.categoryModel?.isEmpty ?? true) {
+        await api.getCategories(token);
+      }
+      if (api.conditionsList?.categoryModel?.isEmpty ?? true) {
+        await api.getConditions(token);
+      }
     });
   }
 
@@ -256,6 +268,7 @@ class _ItemDetailsViewState extends State<ItemDetailsView> {
                       widget.treasurePostModel.price =
                           int.parse(_postTreasureController.price.text);
                       await AnalyticsService.logEvent('confirm_details_view');
+                      if (!context.mounted) return;
                       context.push(Routes.confirmDetails,
                           extra: widget.treasurePostModel);
                     },

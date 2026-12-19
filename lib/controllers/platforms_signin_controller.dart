@@ -25,8 +25,13 @@ class PlatformsSigninController {
 
       final GoogleSignInAuthentication googleAuth = googleUser.authentication;
       log('Google Auth Tokens - ID Token: ${googleAuth.idToken}');
-      return googleAuth.idToken ?? googleUser.id;
-    } catch (e) {
+      if (googleAuth.idToken == null) {
+        log('Error: Google ID Token is null');
+        return null;
+      }
+      return googleAuth.idToken;
+      // return googleAuth.idToken ?? googleUser.id;
+    } on GoogleSignInException catch (e) {
       log(e.toString());
       CustomSnackbar().showSnackbar(
           SnackBarEnums.failed, e.toString(), navigatorKey.currentContext!);

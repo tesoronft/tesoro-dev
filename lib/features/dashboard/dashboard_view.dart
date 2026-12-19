@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:tesoro_nft_app/consts/app_colors.dart';
 import 'package:tesoro_nft_app/data/dashboard/dashboard_data.dart';
 import 'package:tesoro_nft_app/providers/dashboard_provider.dart';
+import 'package:tesoro_nft_app/providers/camera_provider.dart';
 import 'package:tesoro_nft_app/routes/routes.dart';
 import 'package:tesoro_nft_app/services/analytics_service.dart';
 
@@ -21,7 +22,10 @@ class DashboardView extends StatelessWidget {
           body: DashboardData.getScreen(dashboardValue.currentIndex),
           floatingActionButton: FloatingActionButton(
             onPressed: () async {
+              final camera = context.read<CameraProvider>();
               await AnalyticsService.logEvent('post_treasure_view');
+              camera.clearImages();
+              if (!context.mounted) return;
               context.push(Routes.postTreasure);
             },
             backgroundColor: AppColors.primary,

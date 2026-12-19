@@ -162,10 +162,20 @@ Future<void> showAllDialogs(
           treasure.productId ?? '',
           treasure.price?.toString() ?? '',
           allDialogs.read<PreferencesProvider>().accessToken ?? '');
+      if (!allDialogs.mounted) return;
+      if (result == ApiEnums.success) {
+        // Take it off the map and the feed immediately (items 2 & 6).
+        allDialogs
+            .read<ApiProvider>()
+            .removeTreasureLocally(treasure.productId ?? '');
+      }
       if (result == ApiEnums.success && result2 == ApiEnums.success) {
         CustomSnackbar().showSnackbar(SnackBarEnums.success,
             allDialogs.read<ApiProvider>().responseTxt, allDialogs);
         Navigator.of(allDialogs).pop(DialogEnums.treasureTaken);
+      } else {
+        CustomSnackbar().showSnackbar(SnackBarEnums.failed,
+            allDialogs.read<ApiProvider>().responseTxt, allDialogs);
       }
     },
   );
@@ -201,7 +211,7 @@ Future<void> showAllDialogs(
     lottie: AppImages.money,
     btn1: AppStrings.yes,
     btn2: AppStrings.no,
-    title: 'Would you like to give a tip ${treasure.postedBy?.name ?? ''}',
+    title: 'Would you like to give a tip for this item?',
   );
   if (!allDialogs.mounted) return;
   if (result3 == DialogEnums.treasureNotTaken) {

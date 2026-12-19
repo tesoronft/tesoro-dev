@@ -70,7 +70,7 @@ class TreasureProperties extends StatelessWidget {
                       },
                     ),
                     Text(
-                      'Item is free on any pests.',
+                      'Item is free of any pests.',
                       style: AppTextStyles.bodySmall
                           .copyWith(color: AppColors.dark),
                     )

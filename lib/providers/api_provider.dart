@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:developer';
 import 'package:camera/camera.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as https;
 import 'package:flutter/material.dart';
 import 'package:tesoro_nft_app/enums/api_enums.dart';
@@ -113,24 +114,32 @@ class ApiProvider with ChangeNotifier {
   }
 
   Future<ApiEnums> googleSignin(String token) async {
-    log('Google Sign-In Token: $token');
     _isLoading = true;
+    log('login started');
     notifyListeners();
     try {
-      final response = await https
-          .post(Uri.parse('$baseUrl/auth/google'), body: {"token": token});
-      if (response.statusCode == 201) {
+      final response = await https.post(
+        Uri.parse('$baseUrl/auth/google'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode({"token": token}), // Must be encoded to JSON string
+      );
+
+      log(response.statusCode.toString());
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
         final json = jsonDecode(response.body);
-        log(response.body);
         _authModel = AuthModel.fromJson(json['data']);
-        _responseTxt = json['message'];
+        _responseTxt = 'Successfully Signed In with Google';
         _isLoading = false;
         notifyListeners();
         return ApiEnums.success;
       } else {
-        log(response.body);
-        final json = jsonDecode(response.body);
-        _responseTxt = json['details']['message'];
+        // Avoid calling jsonDecode on error bodies to prevent the FormatException (HTML 502)
+        log('Error response: ${response.statusCode} - ${response.reasonPhrase}');
+        _responseTxt = 'Failed to Sign In with Google (${response.statusCode})';
         _isLoading = false;
         notifyListeners();
         return ApiEnums.failed;
@@ -528,7 +537,7 @@ class ApiProvider with ChangeNotifier {
         },
         Uri.parse('$baseUrl/categories/all?page=1&limit=100'),
       );
-      if (response.statusCode == 201) {
+      if (response.statusCode == 200 || response.statusCode == 201) {
         final json = jsonDecode(response.body);
         log(response.body);
         _categoryModelList = CategoryModelList.fromJson(json);
@@ -564,7 +573,7 @@ class ApiProvider with ChangeNotifier {
         },
         Uri.parse('$baseUrl/conditions/all?page=1&limit=15'),
       );
-      if (response.statusCode == 201) {
+      if (response.statusCode == 200 || response.statusCode == 201) {
         final json = jsonDecode(response.body);
         log(response.body);
         _conditionsList = ConditionsModelList.fromJson(json);
@@ -685,32 +694,52 @@ class ApiProvider with ChangeNotifier {
     }
   }
 
+  /// Error from the last getAllTreasuresData call, or null if it succeeded.
+  String? _treasuresListError;
+  String? get treasuresListError => _treasuresListError;
+
+  /// Server message from an error response, with the status code.
+  String _errorMessage(https.Response response) {
+    try {
+      final body = jsonDecode(response.body);
+      final message =
+          body is Map ? (body['message'] ?? body['details']?['message']) : null;
+      final text = message is List ? message.join(', ') : message?.toString();
+      if (text != null && text.isNotEmpty) {
+        return '$text (${response.statusCode})';
+      }
+    } catch (_) {}
+    return 'Could not load treasures (${response.statusCode}).';
+  }
+
   Future<String> getAllTreasuresData(
     int page,
     int limit,
     String treasureScope,
-    String longitude,
-    String latitude,
-    String distancePerKm,
-    String token,
-  ) async {
+    String token, {
+    double? longitude,
+    double? latitude,
+    int? distanceMiles,
+  }) async {
     _isLoading = true;
     notifyListeners();
     try {
-      final uri = longitude != '0.0'
-          ? Uri.parse('$baseUrl/treasures/all').replace(queryParameters: {
-              'page': '$page',
-              'limit': '$limit',
-              'scope': treasureScope,
-              'longitude': longitude,
-              'latitude': latitude,
-              'distance': distancePerKm,
-            })
-          : Uri.parse('$baseUrl/treasures/all').replace(queryParameters: {
-              'page': '$page',
-              'limit': '$limit',
-              'scope': treasureScope,
-            });
+      // Radius search only when all three are known; the backend treats
+      // distance as miles.
+      final useRadius =
+          longitude != null && latitude != null && distanceMiles != null;
+      final uri = Uri.parse('$baseUrl/treasures/all').replace(
+        queryParameters: {
+          'page': '$page',
+          'limit': '$limit',
+          'scope': treasureScope,
+          if (useRadius) ...{
+            'longitude': '$longitude',
+            'latitude': '$latitude',
+            'distance': '$distanceMiles',
+          },
+        },
+      );
 
       final response = await https.post(
         uri,
@@ -720,21 +749,39 @@ class ApiProvider with ChangeNotifier {
         },
       );
 
-      if (response.statusCode == 201) {
+      if (response.statusCode == 200 || response.statusCode == 201) {
         final json = jsonDecode(response.body);
         log(response.body);
-        _getAllTreasuresModel = GetAllTreasuresModel.fromJson(json);
+        final fetchedModel = GetAllTreasuresModel.fromJson(json);
+        // Feed / map lists only show live items. "mine" keeps collected ones
+        // so the posted-items screen can still show their Collected badge,
+        // and "collected" is the app-wide list of collected items.
+        if (treasureScope != 'mine' && treasureScope != 'collected') {
+          fetchedModel.allTreasuresData?.removeWhere((treasure) {
+            final collectedAt = treasure.collectedAt?.trim() ?? '';
+            final collectedById = treasure.collectedBy?.id?.trim() ?? '';
+            final collectedByName = treasure.collectedBy?.name?.trim() ?? '';
+            return collectedAt.isNotEmpty ||
+                collectedById.isNotEmpty ||
+                collectedByName.isNotEmpty;
+          });
+        }
+        _getAllTreasuresModel = fetchedModel;
+        _treasuresListError = null;
         _isLoading = false;
         notifyListeners();
         return response.reasonPhrase ?? response.statusCode.toString();
       } else {
-        log(response.body);
+        log('getAllTreasuresData($treasureScope) failed: '
+            '${response.statusCode} ${response.body}');
+        _treasuresListError = _errorMessage(response);
         _isLoading = false;
         notifyListeners();
         return response.reasonPhrase ?? response.statusCode.toString();
       }
     } catch (e) {
-      log(e.toString());
+      log('getAllTreasuresData($treasureScope) error: $e');
+      _treasuresListError = 'Could not load treasures. Check your connection.';
       _isLoading = false;
       notifyListeners();
       return e.toString();
@@ -877,15 +924,16 @@ class ApiProvider with ChangeNotifier {
   Future<ApiEnums> getTreasureCollectedByUser(
     int page,
     String token,
-    String uid,
-  ) async {
+    String uid, {
+    int limit = 5,
+  }) async {
     _isLoading = true;
     notifyListeners();
     try {
       final uri = Uri.parse('$baseUrl/treasures/collected/user').replace(
         queryParameters: {
           'page': '$page',
-          'limit': '5',
+          'limit': '$limit',
         },
       );
 
@@ -1201,16 +1249,31 @@ class ApiProvider with ChangeNotifier {
     }
   }
 
-  Future<ApiEnums> getMarkers(String accessToken, int page, double longitude,
-      double latitude, int distance) async {
-    log('🟠 [API] getMarkers() called - page=$page, long=$longitude, lat=$latitude, distance=$distance');
-    _isMarkerLoaded = true;
+  /// Removes a treasure from the map markers and the feed right away (after
+  /// it is collected or reported as gone), before the next server refresh.
+  void removeTreasureLocally(String treasureId) {
+    if (treasureId.isEmpty) return;
+    _allMarkers?.markersModel?.removeWhere((m) => m.id == treasureId);
+    _getAllTreasuresModel?.allTreasuresData
+        ?.removeWhere((t) => t.productId == treasureId);
     notifyListeners();
+  }
+
+  /// [silent] refreshes skip the full-screen loader; used by the periodic
+  /// live-map refresh so the map does not flash every few seconds.
+  Future<ApiEnums> getMarkers(String accessToken, int page, double longitude,
+      double latitude, int distance,
+      {bool silent = false}) async {
+    log('🟠 [API] getMarkers() called - page=$page, long=$longitude, lat=$latitude, distance=$distance, silent=$silent');
+    if (!silent) {
+      _isMarkerLoaded = true;
+      notifyListeners();
+    }
     try {
       final uri = Uri.parse('$baseUrl/treasures/markers').replace(
         queryParameters: {
           'page': '$page',
-          'limit': '10',
+          'limit': '200',
           'longitude': longitude.toString(),
           'latitude': latitude.toString(),
           'distance': distance.toString(),

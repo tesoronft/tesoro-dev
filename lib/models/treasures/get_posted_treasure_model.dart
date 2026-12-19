@@ -4,9 +4,15 @@ import 'package:tesoro_nft_app/models/treasures/treasure_get_model.dart';
 class GetAllCollectedTreasure {
   List<GetCollectedTreasureModel>? listOfPostedTreasures;
   Pagination? pagination;
-  GetAllCollectedTreasure({this.listOfPostedTreasures, this.pagination});
+
+  /// Accrued estimated value of everything the user collected (all pages),
+  /// calculated by the backend. Null on older backends without the field.
+  num? totalValue;
+  GetAllCollectedTreasure(
+      {this.listOfPostedTreasures, this.pagination, this.totalValue});
   factory GetAllCollectedTreasure.fromJson(Map<String, dynamic> jsonData) {
     return GetAllCollectedTreasure(
+      totalValue: jsonData['totalValue'] as num?,
       listOfPostedTreasures: (jsonData['data'] as List)
           .map((e) => GetCollectedTreasureModel.fromJson(e))
           .toList(),
@@ -20,7 +26,8 @@ class GetAllCollectedTreasure {
 }
 
 class GetCollectedTreasureModel {
-  String? treasureId, title, collectedAt;
+  String? treasureId, title, collectedAt, conditionName;
+  num? price;
   List<dynamic>? photos;
   Category? category;
   PostedBy? postedBy;
@@ -33,6 +40,8 @@ class GetCollectedTreasureModel {
     this.postedBy,
     this.title,
     this.treasureId,
+    this.conditionName,
+    this.price,
   });
   factory GetCollectedTreasureModel.fromJson(Map<String, dynamic> jsonData) {
     return GetCollectedTreasureModel(
@@ -43,6 +52,11 @@ class GetCollectedTreasureModel {
       postedBy: PostedBy.fromJson(jsonData['postedBy']),
       title: jsonData['title'],
       treasureId: jsonData['_id'],
+      price: jsonData['price'] is num
+          ? jsonData['price']
+          : num.tryParse('${jsonData['price'] ?? ''}'),
+      conditionName:
+          jsonData['condition'] is Map ? jsonData['condition']['name'] : null,
     );
   }
   @override

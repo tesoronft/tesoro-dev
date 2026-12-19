@@ -7,6 +7,7 @@ import 'package:tesoro_nft_app/controllers/navigation/navigation_live_tracking_s
 import 'package:tesoro_nft_app/controllers/navigation/navigation_routing_service.dart';
 import 'package:tesoro_nft_app/enums/permission_state_enums.dart';
 import 'package:tesoro_nft_app/models/treasures/treasure_get_model.dart';
+import 'package:tesoro_nft_app/services/local_notification_service.dart';
 import 'package:tesoro_nft_app/utils/app_permissions.dart';
 import 'package:tesoro_nft_app/utils/routes_navigation.dart';
 
@@ -55,6 +56,20 @@ class TreasureNavigationController extends ChangeNotifier {
   bool _isNavigationStopped = false;
   bool _isDisposed = false;
 
+  /// True while the user is driving with Apple Maps / Google Maps / Waze.
+  /// Arrival is then detected by background location updates and announced
+  /// with a local notification.
+  bool _isExternalNavigation = false;
+  AppLifecycleState _appLifecycleState =
+      WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed;
+
+  /// Drivers usually park a little away from the exact pin, and car maps
+  /// apps end the route near it, so external navigation uses a wider radius.
+  double get _arrivalThresholdMeters => _isExternalNavigation ? 50 : 25;
+
+  bool get _isAppInForeground =>
+      _appLifecycleState == AppLifecycleState.resumed;
+
   DateTime _lastRerouteAt = DateTime.fromMillisecondsSinceEpoch(0);
 
   Set<Marker> get markers => _markers;
@@ -74,6 +89,12 @@ class TreasureNavigationController extends ChangeNotifier {
   bool get isRerouting => _isRerouting;
   bool get isNavigationStarted => _isNavigationStarted;
   bool get isReadyToStart => _isReadyToStart;
+  bool get hasArrived => _hasArrived;
+
+  /// External maps only need the destination, not a Google Directions route,
+  /// so the buttons stay usable even if the in-app route could not be built.
+  bool get canOpenExternalMaps =>
+      _destination != null && !_hasArrived && !_isLoading;
 
   Future<void> initializeNavigation(AppPermissions permissions) async {
     _isNavigationStopped = false;
@@ -121,9 +142,16 @@ class TreasureNavigationController extends ChangeNotifier {
     _safeNotify();
   }
 
-  Future<void> startNavigation() async {
-    if (_isNavigationStarted || _isNavigationStopped) return;
-    if (!_isReadyToStart || _currentPosition == null) return;
+  Future<void> startNavigation({bool external = false}) async {
+    if (_isNavigationStopped || _hasArrived) return;
+    if (external) _isExternalNavigation = true;
+    if (_isNavigationStarted) return;
+
+    if (external) {
+      if (_destination == null) return;
+    } else if (!_isReadyToStart || _currentPosition == null) {
+      return;
+    }
 
     _isNavigationStarted = true;
     _safeNotify();
@@ -136,16 +164,38 @@ class TreasureNavigationController extends ChangeNotifier {
     unawaited(_fitRouteOnMap());
   }
 
-  Future<void> onLifecycleChanged(AppLifecycleState state) async {
+  Future<void> onLifecycleChanged(
+    AppLifecycleState state,
+    AppPermissions permissions,
+  ) async {
+    _appLifecycleState = state;
+
     if (state == AppLifecycleState.detached) {
       await stopNavigationSession(clearMapState: false);
       return;
     }
 
-    if (state == AppLifecycleState.resumed &&
-        _currentPosition != null &&
-        _isNavigationStarted) {
-      _updateProgress(_currentPosition!);
+    if (state == AppLifecycleState.resumed) {
+      // The user is back in Tesoro, so the arrival banner is no longer needed.
+      if (_hasArrived) {
+        unawaited(LocalNotificationService.cancelArrivalNotification());
+      }
+      if (!_isNavigationStarted) return;
+
+      final position = await permissions.getCurrentPosition();
+      if (position == null || _destination == null) return;
+
+      final current = LatLng(position.latitude, position.longitude);
+      _currentPosition = current;
+      _updateProgress(current);
+
+      if (_routingService.hasReachedDestination(
+        current: current,
+        destination: _destination!,
+        thresholdMeters: _arrivalThresholdMeters,
+      )) {
+        await _handleArrived();
+      }
     }
   }
 
@@ -193,35 +243,41 @@ class TreasureNavigationController extends ChangeNotifier {
       if (_isNavigationStopped || _isDisposed) return;
 
       _currentPosition = current;
-      _refreshMarkers();
-      _updateProgress(current);
 
-      final destination = _destination;
-      final bearing = destination == null
-          ? 0.0
-          : _bearingBetween(current: current, destination: destination);
+      // While another maps app is in front, only the arrival check matters;
+      // skip map/UI work that cannot be seen.
+      if (_isAppInForeground) {
+        _refreshMarkers();
+        _updateProgress(current);
 
-      await _mapController?.animateCamera(
-        CameraUpdate.newCameraPosition(
-          CameraPosition(
-            target: current,
-            zoom: 30,
-            tilt: 45,
-            bearing: bearing,
+        final destination = _destination;
+        final bearing = destination == null
+            ? 0.0
+            : _bearingBetween(current: current, destination: destination);
+
+        await _mapController?.animateCamera(
+          CameraUpdate.newCameraPosition(
+            CameraPosition(
+              target: current,
+              zoom: 30,
+              tilt: 45,
+              bearing: bearing,
+            ),
           ),
-        ),
-      );
+        );
+      }
 
       if (_destination != null &&
           _routingService.hasReachedDestination(
             current: current,
             destination: _destination!,
+            thresholdMeters: _arrivalThresholdMeters,
           )) {
         await _handleArrived();
         return;
       }
 
-      if (_routePoints.length > 1 && !_hasArrived) {
+      if (_routePoints.length > 1 && !_hasArrived && _isAppInForeground) {
         final offRouteDistance = _routingService.distanceFromRouteMeters(
           current: current,
           routePoints: _routePoints,
@@ -408,7 +464,18 @@ class TreasureNavigationController extends ChangeNotifier {
     _hasArrived = true;
 
     await stopNavigationSession(clearMapState: false);
+
+    // The user is most likely looking at Apple Maps / Google Maps / Waze, so
+    // tell them with a notification. Tapping it reopens Tesoro, where the
+    // collection dialogs below are waiting.
+    if (!_isAppInForeground) {
+      await LocalNotificationService.showArrivalNotification(
+        treasureTitle: treasure.title,
+      );
+    }
+
     if (_isDisposed) return;
+    _safeNotify();
     await onArrived();
   }
 

@@ -39,8 +39,12 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>This app needs camera access to take treasure photos.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Tesoro uses background location while external navigation is active so it can show the collection flow when you reach a treasure.</string>
+	<key>NSLocationAlwaysUsageDescription</key>
+	<string>Tesoro checks your location in the background during treasure navigation.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>This app needs access to location when open to show nearby treasures.</string>
+	<string>Tesoro uses your location to find nearby treasures and confirm when you arrive.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>This app needs gallery access to get treasure photos.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
@@ -57,6 +61,16 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 		<string>UIInterfaceOrientationPortrait</string>
 		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>comgooglemaps</string>
+		<string>waze</string>
+		<string>maps</string>
 	</array>
 </dict>
 </plist>

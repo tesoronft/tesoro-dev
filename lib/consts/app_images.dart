@@ -16,6 +16,7 @@ class AppImages {
   static const String user = 'assets/images/User.svg';
   static const String world = 'assets/images/world.png';
   static const String mark = 'assets/images/mark.png';
+  static const String mapPin = 'assets/images/map_pin.png';
   static const String diamondChest = 'assets/images/diamondChest.png';
   static const String empty = 'assets/images/empty.jpg';
   static const String error404 = 'assets/images/error404.jpg';

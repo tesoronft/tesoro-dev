@@ -11,9 +11,13 @@ class TreasurePostedCard extends StatelessWidget {
     required this.imagePath,
     required this.itemName,
     required this.isCollected,
+    this.priceText,
   });
   final String imagePath, itemName, condition;
   final bool isCollected;
+
+  /// Optional value badge on the photo, e.g. "$80".
+  final String? priceText;
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +34,34 @@ class TreasurePostedCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 4,
             children: [
-              Expanded(child: SetImage(imagePath: imagePath)),
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    SetImage(imagePath: imagePath),
+                    if (priceText != null)
+                      Positioned(
+                        right: 6,
+                        bottom: 6,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: AppColors.dark.withValues(alpha: 0.85),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            priceText!,
+                            style: AppTextStyles.labelMedium.copyWith(
+                              color: AppColors.light,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
               Padding(
                 padding: const EdgeInsets.only(left: 5),
                 child: Text(

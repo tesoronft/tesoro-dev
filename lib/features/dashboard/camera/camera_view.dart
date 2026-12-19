@@ -104,6 +104,7 @@ class _CameraViewState extends State<CameraView> with WidgetsBindingObserver {
                         result?.map((path) => path).toList() ?? [],
                       );
                       await camera.disposeCamera();
+                      if (!context.mounted) return;
                       context.pop();
                     },
                     onCameraClickTap: () async {

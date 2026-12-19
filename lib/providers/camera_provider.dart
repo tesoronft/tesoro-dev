@@ -12,7 +12,7 @@ class CameraProvider with ChangeNotifier {
 
   List<CameraDescription> cameras = [];
   List<XFile> get cameraImages => _cameraImages;
-  List<XFile> _cameraImages = [];
+  final List<XFile> _cameraImages = [];
   Future<void>? _initializeControllerFuture;
   Future<void>? get initializeControllerFuture => _initializeControllerFuture;
   bool _isFlashOn = false;
@@ -24,6 +24,11 @@ class CameraProvider with ChangeNotifier {
 
   void removeImage(int index) {
     _cameraImages.removeAt(index);
+    notifyListeners();
+  }
+
+  void clearImages() {
+    _cameraImages.clear();
     notifyListeners();
   }
 

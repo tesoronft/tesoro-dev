@@ -80,8 +80,13 @@ class NavigationRoutingService {
   bool hasReachedDestination({
     required LatLng current,
     required LatLng destination,
+    double thresholdMeters = 25,
   }) {
-    return RoutesNavigation.hasReachedDestination(current, destination);
+    return RoutesNavigation.hasReachedDestination(
+      current,
+      destination,
+      thresholdMeters: thresholdMeters,
+    );
   }
 
   double distanceFromRouteMeters({
